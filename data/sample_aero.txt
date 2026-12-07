@@ -1,0 +1,7 @@
+AERO is short for Adaptive Evidence Retrieval and Optimization Framework for RAG.
+
+Retrieval-augmented generation, often called RAG, answers a question with information retrieved from a document collection. A basic RAG pipeline first splits documents into small chunks. It converts the chunks into embeddings, stores the embeddings in a vector index, and retrieves the chunks most similar to a user question.
+
+In this starter project, sentence-transformers produces embeddings and FAISS performs vector similarity search. The retrieved chunks are displayed with their similarity scores before they are used as context for answer generation.
+
+The current baseline is deliberately simple. Future versions may investigate evidence quality, adaptive retrieval decisions, and optimization, but those features are not part of this baseline.
