@@ -1,0 +1,317 @@
+================================================================================
+AERO PROJECT — COMPLETE PRESENTATION (PPT) CONTENT & SLIDE DECK GUIDE
+================================================================================
+Project Title : AERO: Adaptive Evidence Retrieval and Optimization Framework for RAG
+Repository    : C:\Users\desai\OneDrive\Documents\ChatGPT\AERO project
+Prepared From : Audited codebase (src/, tests/, frontend/), docs/FINAL_RESEARCH_AUDIT.md,
+                docs/FINAL_V3_REPORT_AUDIT.md, and experiments/evaluation/*.json
+
+--------------------------------------------------------------------------------
+VISUAL ASSETS AVAILABLE (READY TO INSERT INTO SLIDES)
+--------------------------------------------------------------------------------
+All 11 high-resolution figures are located in: docs\figures\
+- fig_3_1_system_architecture.png     -> Use on Slide 5 (System Architecture)
+- fig_3_2_aeos_pipeline.png           -> Use on Slide 6 (AEOS Pipeline & Formulation)
+- fig_3_3_greedy_aeos.png             -> Use on Slide 7 (Greedy AEOS Flowchart)
+- fig_3_4_optimizer_comparison.png    -> Use on Slide 7 (Optimizer Comparison)
+- fig_3_5_research_gap_taxonomy.png   -> Use on Slide 3 (Three-Way Gap Taxonomy)
+- fig_4_1_qa_performance.png          -> Use on Slide 12 (Downstream QA Performance)
+- fig_4_2_evidence_performance.png    -> Use on Slide 9 (8-Method Evidence Quality)
+- fig_4_3_search_optimizer_scaling.png-> Use on Slide 10 (Search Gap Scaling K=5,8,10)
+- fig_4_4_lambda_sensitivity.png      -> Use on Slide 11 (Lambda Sensitivity)
+- fig_4_5_objective_tradeoff.png      -> Use on Slide 11 (Compression vs PairRec Trade-off)
+- fig_4_6_question_type_performance.png -> Use on Slide 12 (Bridge vs Comparison)
+
+================================================================================
+SLIDE 1: TITLE SLIDE
+================================================================================
+Title:
+  AERO: Adaptive Evidence Retrieval and Optimization Framework for RAG
+
+Subtitle:
+  Isolating Retrieval, Search, and Objective Gaps in Multi-Hop Question Answering
+
+Footer / Metadata (fill institutional details from Appendix B):
+  - Group Members : [Names / Roll Nos / PRNs]
+  - Project Guide : [Guide Name & Designation]
+  - Department    : [Department Name]
+  - Academic Year : 2026–27
+
+Speaker Notes:
+  "Good morning/afternoon. Our project is AERO—an Adaptive Evidence Retrieval and
+  Optimization framework for RAG. Instead of assuming context compression always
+  helps LLMs, AERO systematically separates why multi-hop RAG fails into three
+  measurable gaps: Retrieval Gap, Search Gap, and Objective Gap."
+
+================================================================================
+SLIDE 2: PROBLEM STATEMENT & MOTIVATION
+================================================================================
+Heading: Why Standard RAG Struggles on Multi-Hop Queries
+
+Bullet Points:
+  - Standard RAG passes all Top-K retrieved chunks directly to the LLM.
+  - Overlapping or redundant chunks waste prompt budget and add noise.
+  - Multi-hop questions (e.g., HotpotQA) require ALL supporting facts across
+    multiple documents—missing even one bridge fact breaks the reasoning chain.
+  - Key Question: When RAG fails or wastes tokens, is it because of:
+    1) Poor initial retrieval?
+    2) Suboptimal subset search?
+    3) A misaligned selection objective?
+
+Speaker Notes:
+  "In standard RAG, top-K retrieval often returns repetitive passages from one
+  document while wasting context budget. On multi-hop questions, we need both
+  conciseness and complete evidence chains."
+
+================================================================================
+SLIDE 3: THREE-WAY DIAGNOSTIC GAP TAXONOMY
+================================================================================
+Heading: AERO's Core Diagnostic Framework
+Insert Figure: docs\figures\fig_3_5_research_gap_taxonomy.png
+
+Table / Bullet Points:
+  1. Retrieval Gap (Pre-Selection)
+     - Gold supporting facts missing from the Top-K FAISS pool before selection.
+  2. Search Gap (Optimization)
+     - Delta U = U(S_exact) - U(S_alg) over the identical pool and objective U(S).
+  3. Objective / Granularity Gap (Alignment)
+     - Divergence between maximizing mathematical utility U(S) and true multi-hop
+       support completeness (PairRec) or downstream LLM accuracy (EM / F1).
+
+Speaker Notes:
+  "This three-way decomposition is AERO's main methodological contribution. Every
+  selector runs on the exact same Top-K candidate pool with zero gold-label leakage."
+
+================================================================================
+SLIDE 4: PROJECT OBJECTIVES & SCOPE
+================================================================================
+Heading: Project Objectives
+
+Bullet Points:
+  - Build a modular, reproducible RAG pipeline (TXT/PDF ingestion, chunking,
+    dense retrieval, budgeted selection, local LLM generation).
+  - Formulate AEOS (Adaptive Evidence Optimization and Selection) to balance
+    query relevance against pairwise cosine redundancy under word budget B.
+  - Compare 8 selection strategies on shared candidate pools (N=50 diagnostics
+    and N=150 stratified HotpotQA hard questions).
+  - Verify all findings with paired statistical tests (Bootstrap 95% CIs,
+    McNemar's test, Wilcoxon signed-rank, Holm-Bonferroni correction).
+  - Deliver an interactive CLI and an enterprise React + TypeScript UI prototype.
+
+================================================================================
+SLIDE 5: SYSTEM ARCHITECTURE & TECH STACK
+================================================================================
+Heading: End-to-End AERO Architecture
+Insert Figure: docs\figures\fig_3_1_system_architecture.png
+
+Pipeline Flow:
+  Documents (.txt / .pdf)
+    -> Document Loader (src/document_loader.py; page provenance "file.pdf (p. N)")
+    -> Chunking (src/chunking.py; 80-word window, 20-word overlap)
+    -> Dense Embeddings (sentence-transformers: all-MiniLM-L6-v2, L2-normalized)
+    -> Vector Index (FAISS IndexFlatIP — exact cosine similarity)
+    -> Shared Top-K Pool -> Context Selector (Standard / Budget / AEOS variants)
+    -> Answer Generator (Extractive fallback or local Ollama qwen3:4b-instruct-2507-q4_K_M)
+
+================================================================================
+SLIDE 6: AEOS MATHEMATICAL FORMULATION
+================================================================================
+Heading: Budgeted Relevance-vs-Redundancy Objective
+Insert Figure: docs\figures\fig_3_2_aeos_pipeline.png
+
+Objective Function:
+  Maximize:  U(S) = sum_{i in S} r_i  -  lambda * sum_{i < j, i,j in S} max(0, cos(e_i, e_j))
+  Subject to: sum_{i in S} cost_i <= B,   x_i in {0, 1}
+
+Parameters:
+  - r_i    : Query-chunk cosine similarity (from FAISS)
+  - e_i    : L2-normalized chunk embedding
+  - lambda : Redundancy penalty weight (main evaluation: lambda = 0.25)
+  - B      : Word budget (CLI default: B = 120, top_k = 3 | Eval: B = 240, top_k = 5)
+  - Coverage variant (COVERAGE_AEOS): adds +gamma * |G(S)| (gamma = 0.25) for distinct sources
+
+================================================================================
+SLIDE 7: EIGHT SELECTION ALGORITHMS COMPARED
+================================================================================
+Heading: Baseline, Exact, Search, and Intervention Selectors
+Insert Figures: docs\figures\fig_3_3_greedy_aeos.png  and/or  docs\figures\fig_3_4_optimizer_comparison.png
+
+Table:
+  1. STANDARD_RAG    | Full Top-K retrieval (no budget or redundancy filter)       | O(K)
+  2. BUDGET_MATCHED  | Top-down rank truncation up to word budget B              | O(K)
+  3. GREEDY_AEOS     | Iterative highest positive marginal gain (1e-9 tie-break)   | O(K^2)
+  4. EXACT_AEOS      | Exhaustive 2^K subset enumeration (global U(S) optimum)   | O(2^K * K^2)
+  5. BEAM_AEOS       | Polynomial beam search (width W=4, 1e-9 gain threshold)   | O(W * K^3)
+  6. SWAP_AEOS       | Steepest-ascent 1-for-1 swap from Greedy (fixed |S|)      | Polynomial
+  7. SENTENCE_AEOS   | Expands retrieved titles to sentences, then Greedy AEOS   | O(M^2)
+  8. COVERAGE_AEOS   | Greedy AEOS + distinct-source reward (+0.25 * |G(S)|)     | O(K^2)
+
+================================================================================
+SLIDE 8: EXPERIMENTAL SETUP & DATASETS
+================================================================================
+Heading: Datasets, Metrics & Reproducibility Controls
+
+Datasets (HotpotQA Distractor Dev Split — 7,405 hard questions; 0 easy/medium):
+  - N=50 Diagnostic Set (hotpotqa_sample_50.json):
+      36 bridge, 14 comparison (used for Search-Gap scaling, Objective-Gap, Lambda sensitivity,
+      and Phase 1 LLM run). Never pooled with N=150.
+  - N=150 Stratified Benchmark (hotpotqa_stratified_150.json, seed=42):
+      120 hard:bridge (80%), 30 hard:comparison (20%); 1,492 total paragraphs
+      (149 questions with 2 gold + 8 distractors; 1 question with 2 gold only).
+
+Metrics:
+  - Evidence Quality : EvP, EvR, EvF1, strict Supporting-Pair Recall (PairRec),
+                       Supporting-Paragraph Recall (ParaRec)
+  - Answer Quality   : Exact Match (EM), Token F1 (via local Qwen3 4B, temp=0)
+  - Efficiency       : Selected words, Word Reduction %, Selection Latency (s)
+  - Zero Leakage     : Gold supporting_facts used strictly post-hoc for scoring.
+
+================================================================================
+SLIDE 9: RESULTS 1 — 8-METHOD SELECTION-ONLY BENCHMARK (N=150)
+================================================================================
+Heading: Selection Quality & Context Compression (N=150, B=240, K=5)
+Insert Figure: docs\figures\fig_4_2_evidence_performance.png
+
+Key Results Table (from step4_selection_150.json):
+  Method          | Words (Red.%) | EvP    | EvR    | EvF1   | PairRec | ParaRec | Sel. (s)
+  STANDARD_RAG    | 284.23 (0.0%) | 0.1373 | 0.7828 | 0.2305 | 0.5867  | 0.6133  | 0.00003
+  BUDGET_MATCHED  | 207.45 (24.9%)| 0.1700 | 0.7099 | 0.2699 | 0.4800  | 0.4933  | 0.00004
+  GREEDY_AEOS     | 208.29 (25.1%)| 0.1692 | 0.7123 | 0.2681 | 0.4733  | 0.4933  | 0.00013
+  EXACT_AEOS      | 208.19 (25.2%)| 0.1696 | 0.7170 | 0.2692 | 0.4800  | 0.5067  | 0.00101
+  BEAM_AEOS (W=4) | 208.19 (25.2%)| 0.1696 | 0.7170 | 0.2692 | 0.4800  | 0.5067  | 0.00024
+  SWAP_AEOS       | 207.90 (25.3%)| 0.1689 | 0.7090 | 0.2675 | 0.4667  | 0.4867  | 0.00027
+  SENTENCE_AEOS   | 133.82 (52.1%)| 0.2494 | 0.6251 | 0.3508 | 0.3333  | 0.4200  | 0.11356
+  COVERAGE_AEOS   | 210.23 (24.1%)| 0.1658 | 0.7148 | 0.2644 | 0.4800  | 0.5067  | 0.00019
+
+Key Takeaways:
+  - Retrieval Gap is the largest bottleneck: Top-5 Standard RAG already loses 41.33%
+    of joint supporting pairs (PairRec = 0.5867).
+  - Beam AEOS (W=4) matches Exact AEOS identically on 150/150 instances (4.2x faster).
+
+================================================================================
+SLIDE 10: RESULTS 2 — SEARCH GAP SCALING (N=50, K=5, 8, 10)
+================================================================================
+Heading: Closing the Search Gap with Polynomial Beam Search
+Insert Figure: docs\figures\fig_4_3_search_optimizer_scaling.png
+
+Scaling Table (from search_gap_scaling_50.json):
+  - K=5  : Greedy Exact-Match 82% (gap 0.00842) | Swap 96% (0.00540) | Beam 100% (0.00000)
+  - K=8  : Greedy Exact-Match 64% (gap 0.02530) | Swap 88% (0.01912) | Beam  94% (0.00541)
+  - K=10 : Greedy Exact-Match 58% (gap 0.02715) | Swap 82% (0.01916) | Beam  88% (0.00471)
+  - Runtime at K=10: Exact = 0.01140s vs. Beam = 0.00037s (~30.8x faster).
+
+Takeaway:
+  - Search Gap grows with K, and Beam Search (W=4) nearly eliminates it in polynomial time.
+
+================================================================================
+SLIDE 11: RESULTS 3 — OBJECTIVE & GRANULARITY TRADE-OFF
+================================================================================
+Heading: Precision vs. Multi-Hop Completeness Trade-Off
+Insert Figures: docs\figures\fig_4_4_lambda_sensitivity.png and docs\figures\fig_4_5_objective_tradeoff.png
+
+Key Findings:
+  - Lambda Sensitivity (N=50): Higher redundancy weight (lambda = 0.50) compresses
+    context up to 43.9%, while Exact AEOS at lambda=0.25 (N=50) achieves 24.9% reduction.
+  - Sentence AEOS (N=150):
+      * Compresses context by 52.07% (133.82 words vs 207.45 Budget-Matched).
+      * Boosts Evidence Precision (+0.0795, p_holm = 1.23e-12) and Evidence F1
+        (+0.0809, p_holm = 7.90e-9).
+      * Significantly REDUCES Supporting-Pair Recall (-0.1467 vs Budget, p_holm = 0.002832;
+        -0.1400 vs Greedy, p_holm = 0.005325) because isolated sentence pruning breaks
+        multi-hop bridge chains.
+  - Coverage AEOS (gamma=0.25): No statistically significant gain over Greedy/Budget
+    (p_holm >= 0.247).
+
+================================================================================
+SLIDE 12: RESULTS 4 — REAL-LLM QA & STATISTICAL VERIFICATION (N=150)
+================================================================================
+Heading: Downstream Qwen3 4B Accuracy & Holm-Corrected Statistics
+Insert Figures: docs\figures\fig_4_1_qa_performance.png and docs\figures\fig_4_6_question_type_performance.png
+
+Qwen3 4B Results (N=150, temperature=0, 750 valid calls):
+  - STANDARD_RAG   : EM = 0.3267 | Token F1 = 0.4255 | Gen Latency = 4.42s
+  - BUDGET_MATCHED : EM = 0.3467 | Token F1 = 0.4086 | Gen Latency = 2.75s
+  - GREEDY_AEOS    | EM = 0.3133 | Token F1 = 0.4056 | Gen Latency = 3.38s
+  - BEAM_AEOS      | EM = 0.3200 | Token F1 = 0.4099 | Gen Latency = 2.87s
+  - SENTENCE_AEOS  | EM = 0.3000 | Token F1 = 0.3756 | Gen Latency = 3.57s
+
+Bridge (n=120) vs. Comparison (n=30):
+  - On Bridge questions, Sentence AEOS PairRec drops to 0.2583 (vs 0.4167 Budget, 0.5250 Standard).
+  - On Comparison questions, all 5 methods tie at EM = 0.4333 (PairRec: 0.8333 Standard -> 0.6333 Sentence).
+
+Statistical Summary (Holm-Bonferroni, 2,000 Bootstrap resamples):
+  - Beam vs. Greedy (N=150): EM diff +0.0067 (p_holm = 1.0), Token F1 +0.0043 (p_holm = 0.7276).
+  - Sentence vs. Budget (LLM): EM diff -0.0467 (p_holm = 0.8402), PairRec -0.1467 (p_holm = 0.001416).
+  - Conclusion: Closing the Search Gap does NOT automatically improve QA accuracy when
+    Retrieval Gap and Objective Gap dominate.
+
+================================================================================
+SLIDE 13: APPLICATION ENGINEERING — CLI, PDF INGESTION & WEB UI
+================================================================================
+Heading: Production Readiness: Document Ingestion, Testing & Frontend UI
+
+Application Enhancements (Post-Benchmark):
+  - Configurable Directory & PDF Ingestion (src/document_loader.py, src/main.py):
+      * Supports --data-dir, top-level UTF-8 .txt and page-by-page .pdf (pypdf).
+      * Preserves page provenance as "filename.pdf (p. N)".
+      * Resilient per-file handling: skips corrupt, encrypted (password-protected),
+        or blank PDFs with clear warnings while keeping valid documents.
+  - Automated Verification:
+      * 64/64 passing unit tests (unittest discover -s tests -v) covering AEOS
+        selectors, zero gold-label leakage, PDF/TXT ingestion, metrics, and stats.
+  - Enterprise Frontend Prototype (frontend/):
+      * Built with React 19, Vite 6, TypeScript, Tailwind CSS 4, Lucide icons.
+      * 5 pages: Dashboard, AI Workspace (chat + mode selector + Evidence & Budget panel),
+        Documents (drag-and-drop), Evidence Explorer, Settings.
+
+================================================================================
+SLIDE 14: LIMITATIONS & FUTURE SCOPE
+================================================================================
+Heading: Methodological Limitations & Future Directions
+
+Limitations:
+  - Hard-only HotpotQA subset (0 easy/medium questions in dev distractor file).
+  - Single-hop dense retriever (all-MiniLM-L6-v2) caps Top-5 PairRec at 0.5867.
+  - Single quantized 4B local LLM (qwen3:4b-instruct-2507-q4_K_M).
+  - Approximate text-overlap sentence matching at 80-word chunk boundaries.
+  - PDF ingestion limitations: no OCR for scanned image-only PDFs, raw page-level
+    text extraction, non-recursive directory scanning.
+
+Future Scope:
+  - Multi-hop / iterative retrieval (query decomposition, entity/graph expansion).
+  - Pairwise-complementary objectives that do not penalize bridge entities.
+  - FastAPI backend connecting the React UI to live RAGPipeline + Ollama.
+  - OCR integration and token-count budgets instead of whitespace word counts.
+
+================================================================================
+SLIDE 15: CONCLUSION & LIVE DEMO PLAN
+================================================================================
+Heading: Conclusion & Live Demonstration
+
+Core Conclusion:
+  - AERO demonstrates why RAG evaluation must separate Retrieval, Search, and
+    Objective Gaps. While Beam AEOS solves the Search Gap (100% exact match at K=5,
+    4.2x faster), improving multi-hop QA requires fixing pre-selection retrieval
+    and designing bridge-preserving objectives rather than just pruning redundancy.
+
+5-Minute Live Demo Commands (PowerShell):
+  1. Unit Tests (64/64 pass):
+     .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+  2. Standard RAG vs. AERO AEOS CLI:
+     .\.venv\Scripts\python.exe src\main.py --mode STANDARD_RAG --question "What does AERO retrieve?" --top-k 5
+     .\.venv\Scripts\python.exe src\main.py --mode AERO_AEOS --question "What does AERO retrieve?" --top-k 5
+  3. Search Gap Synthetic Benchmark:
+     .\.venv\Scripts\python.exe experiments\aeos_synthetic_benchmark.py
+  4. Enterprise Web UI (frontend/):
+     cd frontend; npm run dev
+
+================================================================================
+VIVA / EXAMINER Q&A CHEAT SHEET (DO'S & DON'TS)
+================================================================================
+  - DO claim: Clean 3-way gap separation; Beam AEOS (W=4) matches 2^K Exact AEOS on
+    150/150 K=5 pools (4.2x faster); Sentence AEOS improves EvP/EvF1 & cuts 52.1%
+    words while significantly hurting multi-hop PairRec.
+  - DO NOT claim: That AEOS beats Budget-Matched or Standard RAG in HotpotQA EM,
+    that results generalize to easy/medium questions or other LLMs, or that
+    Greedy AEOS guarantees global optimality.
+================================================================================

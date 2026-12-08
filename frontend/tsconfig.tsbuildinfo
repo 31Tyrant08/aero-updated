@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/sidebar.tsx","./src/data/mockdata.ts","./src/pages/dashboardpage.tsx","./src/pages/documentspage.tsx","./src/pages/evidenceexplorerpage.tsx","./src/pages/settingspage.tsx","./src/pages/workspacepage.tsx","./src/services/aeroapi.ts","./src/types/aero.ts"],"version":"5.7.3"}
